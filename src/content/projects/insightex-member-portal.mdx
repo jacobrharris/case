@@ -1,0 +1,98 @@
+---
+title: "InsightEX Member Portal"
+role: "Technical Lead / Architect"
+year: 2025
+duration: "Ongoing"
+teamSize: 2
+outcomeSummary: "Delivered a membership platform with Outseta auth, Sanity content, Supabase data, and Discourse SSO — resource library, docs, token-based PDF access, and assessment prototype that secured sign-off"
+overview: "Owned research, technical spec, proposal, and overall technical direction for a Next.js member portal. Built resource library (guides, reports, posts, podcasts, PDFs), docs, assessments, and community forum access with integrated auth and content management."
+problem: "InsightEX needed a unified member portal to deliver premium content (guides, reports, podcasts, PDFs), documentation, assessments, and community forum access. Existing systems were fragmented — no single place for members to access resources, no integrated auth, and no way to gate content by plan or sync identity with the Discourse forum."
+constraints:
+  - "Must integrate with Outseta for auth, billing, and plans"
+  - "Content from Sanity CMS with access control by membership plan"
+  - "Discourse forum SSO required — members must use one identity across portal and forum"
+  - "PDFs must be served securely with plan-based access"
+  - "Vercel hosting with Edge and ISR for performance"
+approach: "Designed a Next.js 15 (App Router) application with a dual-session auth model (custom cookie + Outseta), middleware-based route protection, and server-side-only Supabase for data. Built unified resource library with client-side filtering, token-based PDF serving, and HMAC-signed Discourse SSO with plan→group mapping. Used ISR and on-demand revalidation for content freshness."
+keyDecisions:
+  - decision: "Dual session model — custom insightex_session cookie plus Outseta session cookies"
+    reasoning: "Outseta handles OAuth and billing but doesn't provide a server-side session suitable for middleware and API routes. Custom cookie stores access token and syncs with Outseta profile API via getViewer(), enabling fast auth checks without blocking on Outseta on every request."
+    alternatives:
+      - "Outseta-only session (insufficient for server-side middleware)"
+      - "Supabase Auth (would duplicate identity with Outseta)"
+  - decision: "HMAC-signed Discourse SSO with plan→group mapping in Supabase"
+    reasoning: "DiscourseConnect requires signed payloads. Plan→group mappings in Supabase (cached 1h in memory) let us map Outseta plans to Discourse groups automatically. Webhook sync keeps Discourse users table in sync when Outseta creates or updates accounts."
+    alternatives:
+      - "Manual group assignment in Discourse admin"
+      - "Separate auth for forum (poor UX)"
+  - decision: "Token-based PDF serving with short-lived signed tokens (HMAC-SHA256, 5 min TTL)"
+    reasoning: "PDFs live in private/pdfs/ and must not be directly URL-accessible. Token flow (/api/resource-library/pdf-token → /api/resource-library/pdf) validates membership, generates signed token, and serves file only after validation. Path traversal protection prevents key manipulation."
+    alternatives:
+      - "Pre-signed S3 URLs (adds S3 dependency)"
+      - "Stream from Sanity (not suitable for large PDFs)"
+  - decision: "Unified resource library fetch with client-side filtering"
+    reasoning: "Single GROQ query fetches guides, reports, posts, podcasts, publications. Client-side filtering by type, domain, initiative, recency, and search keeps the API simple and leverages ISR (revalidate 300s) for caching. On-demand revalidation via Sanity webhooks keeps content fresh."
+    alternatives:
+      - "Separate API per content type"
+      - "Server-side filtering with dynamic routes (more complex, less cacheable)"
+  - decision: "Structured, question-driven documentation process with explicit sources and workflows"
+    reasoning: "Rather than generating docs in isolation, I defined how we would work together: the AI asks questions to fill gaps, references specific codebases (member portal vs. Sanity studio), flags stale content for my review, and produces two-column tables (user action | backend behavior) for each section. This turned the AI into a collaborative partner that surfaces unknowns instead of guessing."
+    alternatives:
+      - "AI generates docs autonomously from codebase scan"
+      - "Manual documentation with no AI assistance"
+techStack:
+  - "Next.js 15 (App Router)"
+  - "React 19"
+  - "Outseta (auth, billing, plans)"
+  - "Sanity CMS (Portable Text, GROQ)"
+  - "Supabase (PostgreSQL)"
+  - "Discourse (SSO)"
+  - "Vercel (Edge, ISR)"
+  - "Tailwind CSS, Radix UI, CVA, clsx, tailwind-merge"
+  - "Playwright (E2E), Mailosaur (email verification)"
+impact:
+  metrics:
+    - label: "Resource Library"
+      value: "Unified access to guides, reports, posts, podcasts, PDFs"
+    - label: "Content Freshness"
+      value: "ISR 5 min + on-demand revalidation via webhooks"
+    - label: "Assessment Prototype"
+      value: "Secured sign-off; feature in development"
+    - label: "E2E Coverage"
+      value: "Sign-in, sign-up, authenticated flows with Playwright"
+    - label: "Product Documentation"
+      value: "Structured process: Architecture, Member/Author/Admin stories, two-column action tables"
+  qualitative: "Delivered a production-ready member portal with integrated auth, content, and forum access. Assessment prototype (versioned schemas, server-side scoring) secured stakeholder buy-in. Led hiring: identified needs, sourced candidates, built shortlist, presented to leadership, led interviews, and made final recommendations."
+learnings:
+  - "Dual session models add complexity but are necessary when commercial auth (Outseta) doesn't expose server-side session primitives"
+  - "Plan→group mapping with in-memory cache (1h TTL) keeps Discourse SSO fast without hitting Supabase on every SSO request"
+  - "Token-based PDF serving with path traversal protection is a solid pattern for gated binary assets"
+  - "Assessment feature benefited from a working prototype before full build — secured sign-off and clarified requirements"
+  - "Explicit collaboration protocols for AI-assisted docs — where to look, when to ask, how to handle staleness — produce better output than open-ended generation"
+featured: true
+status: ongoing
+order: 2
+---
+
+## Leadership & Delivery
+
+Owned research, technical spec, proposal, and overall technical direction. Identified development needs, sourced candidates, produced a shortlist, presented to leadership, led interviews, and made final hiring recommendations. The team delivered the core platform while the assessment feature moved from prototype to production development.
+
+## Technical Highlights
+
+**Auth flow:** OAuth callback (`/outseta/callback` → `/api/auth/callback`) stores access token and syncs session. `getViewer()` reads session and falls back to Outseta profile API. Middleware protects routes; public paths (sign-in, sign-up, terms, privacy, API routes) bypass auth. `returnUrl` preserved for post-login redirect.
+
+**Docs:** Catch-all `[...slug]` for doc pages; `generateStaticParams` from Sanity slugs; `OnThisPage` sidebar from heading extraction. Site nav from Sanity `siteNav`; nav-adapter builds sidebar with guides → resource library deep links.
+
+**Dev workflow:** `dev-with-chunk-sync.mjs` runs Next dev plus chunk sync watcher in parallel for local development.
+
+## Documentation Process
+
+I designed a structured, collaborative process for producing product documentation with AI assistance. Rather than asking for docs to be generated in one pass, I specified how we would work together:
+
+- **Question-driven collaboration:** The AI was instructed to ask questions whenever something wasn't clear and to flag knowledge gaps or missing services. I would clarify; the AI would not guess.
+- **Explicit sources:** I pointed to specific codebases — the main app for implementation details, the Sanity studio for schemas and content models — so the AI knew where to look and when context might live elsewhere.
+- **Handling staleness:** For content that hadn't been updated recently, the AI was told to ask me before using it. I would decide whether to keep, update, or discard.
+- **Structured output:** Each section (Architecture, Member Stories, Authoring Stories, Administrative Stories) included a two-column table: user actions on the left, backend behavior and component interactions on the right.
+
+The doc outline mapped features to services (Outseta, Sanity, Discourse, Supabase, Vercel) and organized flows by audience: members (sign up, browse resources, apply to community vetting), authors (add posts, PDFs, podcasts), and admins (manage forum, cycle API keys). This gave the AI a clear scaffold to fill in while ensuring I stayed in the loop on ambiguities.
